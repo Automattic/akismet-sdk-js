@@ -15,7 +15,7 @@ import { clientOver } from './wire.js';
 
 // Callers construct these in their own tests, so the constructors are public.
 describe('AkismetError hierarchy', () => {
-  it.each([
+  it.each<[string, () => AkismetError]>([
     ['ClientError', () => new ClientError('m')],
     ['InvalidApiKeyError', () => new InvalidApiKeyError('m')],
     ['NetworkError', () => new NetworkError('m')],
