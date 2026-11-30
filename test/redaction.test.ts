@@ -1,5 +1,5 @@
 import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { assert, describe, expect, it } from 'vitest';
 import {
   type Akismet,
   AkismetError,
@@ -7,7 +7,7 @@ import {
   InvalidApiKeyError,
   NetworkError,
   ServerError,
-  type ThrottledError,
+  ThrottledError,
 } from '../src/index.js';
 import { clientOver } from './wire.js';
 
@@ -181,8 +181,8 @@ describe('errors never expose the API key', () => {
       throw loop;
     };
     const e = await capture(() => client(fetchImpl).getUsageLimit());
-    expect(e).toBeInstanceOf(NetworkError);
-    expect((e as NetworkError).retryable).toBe(true);
+    assert(e instanceof NetworkError);
+    expect(e.retryable).toBe(true);
     const visible = everythingVisible(e);
     expect(visible).not.toContain(KEY);
     expect(visible).toContain('circular cause omitted');
@@ -230,11 +230,10 @@ describe('errors never expose the API key', () => {
         textResponse(`unexpected ${tenantKey}`, 200, { 'x-akismet-debug-help': `key ${tenantKey}` })
       );
     const e = await capture(() => client(fetchImpl).verifyKey({ apiKey: tenantKey }));
-    expect(e).toBeInstanceOf(ServerError);
-    const error = e as ServerError;
-    expect(error.message).not.toContain(tenantKey);
-    expect(error.debugHelp).not.toContain(tenantKey);
-    expect(JSON.stringify(error.headers)).not.toContain(tenantKey);
+    assert(e instanceof ServerError);
+    expect(e.message).not.toContain(tenantKey);
+    expect(e.debugHelp).not.toContain(tenantKey);
+    expect(JSON.stringify(e.headers)).not.toContain(tenantKey);
   });
 
   it('redacts the lowercased, punctuation-free form the server echoes in alerts', async () => {
@@ -262,7 +261,8 @@ describe('errors never expose the API key', () => {
       );
     const e = await capture(() => client(fetchImpl).check({ userIp: '192.0.2.1' }));
     expect(everythingVisible(e)).not.toContain(KEY);
-    expect((e as ThrottledError).alert?.message).toContain('Over limit');
+    assert(e instanceof ThrottledError);
+    expect(e.alert?.message).toContain('Over limit');
   });
 });
 
