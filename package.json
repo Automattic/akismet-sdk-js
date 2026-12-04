@@ -1,6 +1,6 @@
 {
   "name": "@automattic/akismet",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Official JavaScript SDK for the Akismet spam protection API",
   "license": "MIT",
   "author": "Automattic",
