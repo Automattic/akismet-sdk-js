@@ -16,7 +16,7 @@ const content = { userIp: '192.0.2.1', body: 'hello' };
 describe('per-call request options', () => {
   it('overrides the API key and site for one call only', async () => {
     const { client, fetchMock } = clientWith('false');
-    await client.check(content, { apiKey: 'b'.repeat(12), site: 'https://tenant.example/' });
+    await client.check(content, { apiKey: 'b'.repeat(12), site: 'https://tenant.example//' });
     await client.check(content);
 
     const first = sentBody(fetchMock, 0);

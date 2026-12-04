@@ -4,7 +4,8 @@
  * headers can all echo it back.
  */
 
-const KEY_PARAM = /\b(api_key|key)=[^&\s'"]+/gi;
+/** The value after an `api_key=`/`key=` label; the lookbehind leaves the label readable. */
+const KEY_PARAM = /(?<=\b(?:api_)?key=)[^&\s'"]+/gi;
 const REDACTED = '***';
 /** Keeps HTML error pages and runaway server values out of logs. */
 const MAX_DIAGNOSTIC_LENGTH = 200;
@@ -22,11 +23,19 @@ function serverNormalizedKey(secret: string): string | null {
 }
 
 /**
- * Remove every literal, URL-encoded, or form-encoded copy of `secret` and its
- * server-normalized form in any letter case, then any remaining `api_key=`/`key=` values.
+ * Mask every `api_key=`/`key=` value, every exact literal, URL-encoded, or form-encoded copy
+ * of `secret`, and its server-normalized form in any letter case.
+ *
+ * Every match is found in the original text and masked in one pass. Masking one match before
+ * looking for the next can cut a key in two, or break the `key=` label the pattern needs, and
+ * leave part of the key where no later search recognizes it.
  */
 export function redactSecret(text: string, secret: string | null): string {
-  let out = text;
+  // One flag per UTF-16 unit, so overlapping and touching matches merge into one run.
+  const masked = new Uint8Array(text.length);
+  for (const match of text.matchAll(KEY_PARAM)) {
+    masked.fill(1, match.index, match.index + match[0].length);
+  }
   if (secret !== null && secret !== '') {
     // The form spelling comes from URLSearchParams, the encoder the request body uses.
     const spellings = new Set([
@@ -35,17 +44,34 @@ export function redactSecret(text: string, secret: string | null): string {
       new URLSearchParams({ k: secret }).toString().slice(2),
     ]);
     for (const spelling of spellings) {
-      out = out.split(spelling).join(REDACTED);
+      for (let at = text.indexOf(spelling); at !== -1; at = text.indexOf(spelling, at + 1)) {
+        masked.fill(1, at, at + spelling.length);
+      }
     }
     const normalized = serverNormalizedKey(secret);
     if (normalized !== null) {
       // Only [a-z0-9] remain, so the pattern needs no escaping.
-      out = out.replaceAll(new RegExp(normalized, 'gi'), () => REDACTED);
+      const pattern = new RegExp(normalized, 'gi');
+      for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+        masked.fill(1, match.index, match.index + normalized.length);
+        // Resume one past the start, not at the end, so overlapping copies are found too.
+        pattern.lastIndex = match.index + 1;
+      }
     }
   }
-  // Last: the pattern stops at a space or quote, so run first it would cut such a key in two
-  // and leave its tail where the exact-match passes above could no longer find it.
-  return out.replace(KEY_PARAM, (_match, name: string) => `${name}=${REDACTED}`);
+  return maskRuns(text, masked);
+}
+
+/** Replace each run of flagged characters with a single marker. */
+function maskRuns(text: string, masked: Uint8Array): string {
+  let out = '';
+  let cursor = 0;
+  for (let start = masked.indexOf(1); start !== -1; start = masked.indexOf(1, cursor)) {
+    const end = masked.indexOf(0, start);
+    out += `${text.slice(cursor, start)}${REDACTED}`;
+    cursor = end === -1 ? text.length : end;
+  }
+  return out + text.slice(cursor);
 }
 
 /**
