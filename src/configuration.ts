@@ -22,7 +22,13 @@ export function normalizeApiKey(apiKey: string): string {
 
 export function normalizeSite(site: string): string {
   validateUrl(site, 'site');
-  return site.replace(/\/+$/, '');
+  // A loop, not /\/+$/: that regex backtracks quadratically on a long run of inner slashes,
+  // and a tenant-supplied site would stall the event loop.
+  let end = site.length;
+  while (end > 0 && site[end - 1] === '/') {
+    end--;
+  }
+  return site.slice(0, end);
 }
 
 /** Clamp to what setTimeout can wait, so `Infinity` means no practical limit. */

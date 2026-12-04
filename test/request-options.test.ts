@@ -16,7 +16,7 @@ const content = { userIp: '192.0.2.1', body: 'hello' };
 describe('per-call request options', () => {
   it('overrides the API key and site for one call only', async () => {
     const { client, fetchMock } = clientWith('false');
-    await client.check(content, { apiKey: 'b'.repeat(12), site: 'https://tenant.example/' });
+    await client.check(content, { apiKey: 'b'.repeat(12), site: 'https://tenant.example//' });
     await client.check(content);
 
     const first = sentBody(fetchMock, 0);
@@ -25,6 +25,16 @@ describe('per-call request options', () => {
     const second = sentBody(fetchMock, 1);
     expect(second.get('api_key')).toBe(TEST_API_KEY);
     expect(second.get('blog')).toBe(TEST_SITE);
+  });
+
+  // A backtracking trim takes seconds here; the bound is loose so slow CI runners stay green.
+  it('trims a tenant site with a long run of inner slashes in linear time', async () => {
+    const { client, fetchMock } = clientWith('false');
+    const site = `https://tenant.example/${'/'.repeat(200_000)}x`;
+    const started = performance.now();
+    await client.check(content, { site });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(sentBody(fetchMock).get('blog')).toBe(site);
   });
 
   it('uses the per-call key on the usage-limit lookup too', async () => {

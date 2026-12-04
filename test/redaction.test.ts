@@ -12,7 +12,6 @@ import {
 import { clientOver } from './wire.js';
 
 const KEY = 'sekret12345';
-const ENCODED_KEY = encodeURIComponent('sek ret');
 
 function client(fetchImpl: typeof fetch, apiKey = KEY): Akismet {
   return clientOver(fetchImpl, { apiKey, timeoutMs: 50 });
@@ -128,13 +127,42 @@ describe('errors never expose the API key', () => {
     expect(everythingVisible(e)).not.toContain(KEY);
   });
 
-  it('redacts the URL-encoded form of a key with reserved characters', async () => {
+  // The `api_key=` pattern stops at a space or quote, and encoding changes the key's spelling;
+  // every fragment must still go.
+  it.each([
+    ['zq7 xv9', 'fetch failed ?api_key=zq7 xv9&blog=x'],
+    ['zq7 xv9', 'body was zq7+xv9 here'],
+    ['zq7 xv9', 'body was zq7%20xv9 here'],
+    // Only the form encoding escapes the quote, so it must come from URLSearchParams.
+    ["zq7'xv9", 'body was zq7%27xv9 here'],
+    // No exact spelling matches lowercase hex; only the `api_key=` pattern catches it.
+    ['zq7,xv9', 'fetch failed ?api_key=zq7%2cxv9&blog=x'],
+  ])('redacts every fragment of the key %j from %j', async (key, leak) => {
     const fetchImpl: typeof fetch = () => {
-      throw new Error(`fetch failed ?api_key=${ENCODED_KEY}&blog=x`);
+      throw new Error(leak);
     };
-    const e = await capture(() => client(fetchImpl, 'sek ret').getUsageLimit());
-    expect(everythingVisible(e)).not.toContain(ENCODED_KEY);
-    expect(everythingVisible(e)).not.toContain('sek ret');
+    const visible = everythingVisible(await capture(() => client(fetchImpl, key).getUsageLimit()));
+    for (const fragment of key.split(/[^a-z0-9]+/)) {
+      expect(visible).not.toContain(fragment);
+    }
+  });
+
+  // The raw key `y=y` spans the end of the `key=` label and the start of its own encoded value.
+  // Masking it first would break the label and leave the rest of the value behind.
+  it('redacts a key whose raw spelling overlaps its own encoded value', async () => {
+    const fetchImpl: typeof fetch = () => {
+      throw new Error('fetch failed ?blog=x&key=y%3Dy&z=1');
+    };
+    const e = await capture(() => client(fetchImpl, 'y=y').getUsageLimit());
+    expect(everythingVisible(e)).not.toContain('%3Dy');
+  });
+
+  it('redacts overlapping copies of the server-normalized key', async () => {
+    const fetchImpl: typeof fetch = () => {
+      throw new Error('alert ABC12DEF345ABC12DEF345A');
+    };
+    const e = await capture(() => client(fetchImpl, 'abc12def345a').getUsageLimit());
+    expect(everythingVisible(e).toLowerCase()).not.toContain('def345');
   });
 
   it('leaves successful response bodies untouched, even when they contain the key', async () => {
