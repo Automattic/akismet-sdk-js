@@ -12,7 +12,6 @@ import {
 import { clientOver } from './wire.js';
 
 const KEY = 'sekret12345';
-const ENCODED_KEY = encodeURIComponent('sek ret');
 
 function client(fetchImpl: typeof fetch, apiKey = KEY): Akismet {
   return clientOver(fetchImpl, { apiKey, timeoutMs: 50 });
@@ -128,13 +127,22 @@ describe('errors never expose the API key', () => {
     expect(everythingVisible(e)).not.toContain(KEY);
   });
 
-  it('redacts the URL-encoded form of a key with reserved characters', async () => {
+  // A space or quote stops the `api_key=` pattern mid-key; every fragment must still go.
+  it.each([
+    ['zq7 xv9', 'fetch failed ?api_key=zq7 xv9&blog=x'],
+    ['zq7"xv9 w3k', 'fetch failed ?api_key=zq7"xv9 w3k&blog=x'],
+    ['zq7 xv9', 'body was zq7+xv9 here'],
+    ['zq7 xv9', 'body was zq7%20xv9 here'],
+    // Only the form encoding escapes the quote, so it must come from URLSearchParams.
+    ["zq7'xv9", 'body was zq7%27xv9 here'],
+  ])('redacts every fragment of the key %j from %j', async (key, leak) => {
     const fetchImpl: typeof fetch = () => {
-      throw new Error(`fetch failed ?api_key=${ENCODED_KEY}&blog=x`);
+      throw new Error(leak);
     };
-    const e = await capture(() => client(fetchImpl, 'sek ret').getUsageLimit());
-    expect(everythingVisible(e)).not.toContain(ENCODED_KEY);
-    expect(everythingVisible(e)).not.toContain('sek ret');
+    const visible = everythingVisible(await capture(() => client(fetchImpl, key).getUsageLimit()));
+    for (const fragment of key.split(/[^a-z0-9]+/)) {
+      expect(visible).not.toContain(fragment);
+    }
   });
 
   it('leaves successful response bodies untouched, even when they contain the key', async () => {

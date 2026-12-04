@@ -22,16 +22,20 @@ function serverNormalizedKey(secret: string): string | null {
 }
 
 /**
- * Remove `api_key=`/`key=` query values, every literal or URL-encoded copy of `secret`,
- * and the server-normalized form of `secret` in any letter case.
+ * Remove every literal, URL-encoded, or form-encoded copy of `secret` and its
+ * server-normalized form in any letter case, then any remaining `api_key=`/`key=` values.
  */
 export function redactSecret(text: string, secret: string | null): string {
-  let out = text.replace(KEY_PARAM, (_match, name: string) => `${name}=${REDACTED}`);
+  let out = text;
   if (secret !== null && secret !== '') {
-    out = out.split(secret).join(REDACTED);
-    const encoded = encodeURIComponent(secret);
-    if (encoded !== secret) {
-      out = out.split(encoded).join(REDACTED);
+    // The form spelling comes from URLSearchParams, the encoder the request body uses.
+    const spellings = new Set([
+      secret,
+      encodeURIComponent(secret),
+      new URLSearchParams({ k: secret }).toString().slice(2),
+    ]);
+    for (const spelling of spellings) {
+      out = out.split(spelling).join(REDACTED);
     }
     const normalized = serverNormalizedKey(secret);
     if (normalized !== null) {
@@ -39,7 +43,9 @@ export function redactSecret(text: string, secret: string | null): string {
       out = out.replaceAll(new RegExp(normalized, 'gi'), () => REDACTED);
     }
   }
-  return out;
+  // Last: the pattern stops at a space or quote, so run first it would cut such a key in two
+  // and leave its tail where the exact-match passes above could no longer find it.
+  return out.replace(KEY_PARAM, (_match, name: string) => `${name}=${REDACTED}`);
 }
 
 /**

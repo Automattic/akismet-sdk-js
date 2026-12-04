@@ -27,6 +27,16 @@ describe('per-call request options', () => {
     expect(second.get('blog')).toBe(TEST_SITE);
   });
 
+  // A backtracking trim takes seconds here; the bound is loose so slow CI runners stay green.
+  it('trims a tenant site with a long run of inner slashes in linear time', async () => {
+    const { client, fetchMock } = clientWith('false');
+    const site = `https://tenant.example/${'/'.repeat(200_000)}x`;
+    const started = performance.now();
+    await client.check(content, { site });
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(sentBody(fetchMock).get('blog')).toBe(site);
+  });
+
   it('uses the per-call key on the usage-limit lookup too', async () => {
     const { client, fetchMock } = clientWith(USAGE_BODY);
     await client.getUsageLimit({ apiKey: 'c'.repeat(12) });
