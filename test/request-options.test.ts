@@ -148,7 +148,7 @@ describe('per-call request options', () => {
     const client = clientOver(fetchImpl);
     const e = await client.getUsageLimit({ apiKey: perCallKey }).catch((error: unknown) => error);
     expect(e).toBeInstanceOf(NetworkError);
-    expect(JSON.stringify(e, Object.getOwnPropertyNames(e as object))).not.toContain(perCallKey);
+    expect(JSON.stringify(e, Object.getOwnPropertyNames(e))).not.toContain(perCallKey);
   });
 
   it('getStats takes the interval in its options object', async () => {
