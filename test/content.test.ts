@@ -88,7 +88,7 @@ describe('content validation at the call boundary', () => {
     [{ ...base, createdAt: '2026-01-01T10:00:00' }, 'date-time without a zone'],
     [{ ...base, postModifiedAt: 'yesterday' }, 'free-form date'],
   ])('rejects %j (%s) before anything is sent', async (content, _label) => {
-    await expect(checkWire(content as Content)).rejects.toBeInstanceOf(ValidationError);
+    await expect(checkWire(content)).rejects.toBeInstanceOf(ValidationError);
   });
 
   // The author typed these; a malformed value is a spam signal for Akismet, not a caller bug.
